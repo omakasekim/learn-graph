@@ -5,6 +5,7 @@ import {
   buildHeapifyFrames,
   buildQuickSortFrames,
   computeBigOAt,
+  sanitizeShareState,
 } from "../src/core/learnGraphEngine";
 
 describe("learn-graph engine", () => {
@@ -32,5 +33,36 @@ describe("learn-graph engine", () => {
     expect(pt.oNLogN).toBe(64);
     expect(pt.oN2).toBe(256);
     expect(pt.o2N).toBe(65536);
+  });
+});
+
+describe("skill keyword matching", () => {
+  it("matches whole words only, not substrings of other words", () => {
+    const report = analyzeSkillGap("html email postgres algorithms trust", "developer-roadmap");
+    expect(report.matchedKeywords).toEqual(["algorithms", "postgres"]);
+  });
+
+  it("matches one-letter, hyphenated and multi-word keywords as whole terms", () => {
+    const report = analyzeSkillGap("I write C and Go, use GitHub Actions, and know Big-O.", "developer-roadmap");
+    expect(report.matchedKeywords).toEqual(expect.arrayContaining(["c", "go", "github actions", "big-o"]));
+    expect(report.matchedKeywords).not.toContain("ai");
+  });
+});
+
+describe("share-link state validation", () => {
+  it("keeps valid shared state", () => {
+    expect(sanitizeShareState({ mode: "algo", trackId: "developer-roadmap", algoId: "heapify", nVal: 12 })).toEqual({
+      mode: "algo",
+      trackId: "developer-roadmap",
+      algoId: "heapify",
+      nVal: 12,
+    });
+  });
+
+  it("drops unknown ids and non-numeric values, clamps n to the slider range", () => {
+    expect(sanitizeShareState({ mode: "bogus", trackId: "nope", algoId: "bogo-sort", nVal: "x" })).toEqual({});
+    expect(sanitizeShareState({ nVal: 1e9 })).toEqual({ nVal: 24 });
+    expect(sanitizeShareState({ nVal: -3 })).toEqual({ nVal: 2 });
+    expect(sanitizeShareState(null)).toEqual({});
   });
 });
