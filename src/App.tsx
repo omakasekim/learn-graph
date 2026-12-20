@@ -22,6 +22,7 @@ import {
   SKILL_AXES,
   analyzeSkillGap,
   computeBigOAt,
+  sanitizeShareState,
   type MasteryStatus,
 } from "./core/learnGraphEngine";
 
@@ -40,10 +41,7 @@ function loadMastery(): Record<string, MasteryStatus> {
 }
 
 export default function App() {
-  const initial = useMemo(
-    () => decodeHashState<{ mode: ModeId; trackId: string; algoId: string; nVal: number }>(),
-    []
-  );
+  const initial = useMemo(() => sanitizeShareState(decodeHashState<Record<string, unknown>>()), []);
 
   const [mode, setMode] = useState<ModeId>(initial?.mode ?? "dag");
   const [trackId, setTrackId] = useState<string>(initial?.trackId ?? CURRICULUM_TRACKS[0].id);

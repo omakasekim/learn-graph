@@ -496,12 +496,15 @@ export const DEVELOPER_PRESETS: Array<{ id: string; label: string; stackText: st
 
 export function analyzeSkillGap(inputText: string, trackId: string): SkillGapResult {
   const track = CURRICULUM_TRACKS.find((t) => t.id === trackId) ?? CURRICULUM_TRACKS[0];
-  const tokens = new Set(
-    inputText
-      .toLowerCase()
-      .split(/[^a-z0-9+#.-]+/)
-      .filter((t) => t.length >= 2)
-  );
+  // Whole-term matching: "c" must not match every word containing the letter c,
+  // nor "go" match "algorithms". Multi-word keywords match consecutive tokens.
+  const tokenList = inputText
+    .toLowerCase()
+    .split(/[^a-z0-9+#.-]+/)
+    .map((t) => t.replace(/^[.-]+|[.-]+$/g, ""))
+    .filter((t) => t.length > 0);
+  const tokenText = ` ${tokenList.join(" ")} `;
+  const hasKeyword = (kw: string) => tokenText.includes(` ${kw} `);
 
   const axisHits: Record<SkillAxis, number> = {
     "Systems & OS": 0,
@@ -528,7 +531,7 @@ export function analyzeSkillGap(inputText: string, trackId: string): SkillGapRes
     axisTotal[axis] += 2;
     let nodeMatches = 0;
     for (const kw of node.keywords) {
-      if (tokens.has(kw) || inputText.toLowerCase().includes(kw)) {
+      if (hasKeyword(kw)) {
         matchedSet.add(kw);
         nodeMatches += 1;
       }
@@ -578,6 +581,40 @@ export function analyzeSkillGap(inputText: string, trackId: string): SkillGapRes
     readinessPct: Math.round(sum / SKILL_AXES.length),
     recommendedNodes,
   };
+}
+
+export type WorkbenchMode = "dag" | "gap" | "algo";
+
+export interface ShareState {
+  mode: WorkbenchMode;
+  trackId: string;
+  algoId: string;
+  nVal: number;
+}
+
+const WORKBENCH_MODES: readonly WorkbenchMode[] = ["dag", "gap", "algo"];
+
+/** Range of the Big-O "n" slider; shared links are clamped to it. */
+export const BIG_O_N_RANGE = { min: 2, max: 24 } as const;
+
+/**
+ * Validates state decoded from a `#state=` share link. The hash is untrusted input:
+ * unknown modes, track ids and algorithm ids and non-numeric values are dropped so
+ * the app falls back to its defaults instead of rendering an empty workspace.
+ */
+export function sanitizeShareState(raw: unknown): Partial<ShareState> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const r = raw as Record<string, unknown>;
+  const out: Partial<ShareState> = {};
+  if (typeof r.mode === "string" && (WORKBENCH_MODES as readonly string[]).includes(r.mode)) {
+    out.mode = r.mode as WorkbenchMode;
+  }
+  if (typeof r.trackId === "string" && CURRICULUM_TRACKS.some((t) => t.id === r.trackId)) out.trackId = r.trackId;
+  if (typeof r.algoId === "string" && ALGO_SCENARIOS.some((a) => a.id === r.algoId)) out.algoId = r.algoId;
+  if (typeof r.nVal === "number" && Number.isFinite(r.nVal)) {
+    out.nVal = Math.min(BIG_O_N_RANGE.max, Math.max(BIG_O_N_RANGE.min, Math.round(r.nVal)));
+  }
+  return out;
 }
 
 export interface AlgoFrame {
