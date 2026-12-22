@@ -617,6 +617,24 @@ export function sanitizeShareState(raw: unknown): Partial<ShareState> {
   return out;
 }
 
+const MASTERY_STATUSES: readonly MasteryStatus[] = ["todo", "learning", "mastered"];
+
+/**
+ * Validates mastery progress read back from localStorage. Stored JSON can be stale or
+ * edited: non-objects return null (use defaults), unknown nodes and statuses are dropped.
+ */
+export function sanitizeMastery(raw: unknown): Record<string, MasteryStatus> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const known = new Set(CURRICULUM_TRACKS.flatMap((t) => t.nodes.map((n) => n.id)));
+  const out: Record<string, MasteryStatus> = {};
+  for (const [id, status] of Object.entries(raw as Record<string, unknown>)) {
+    if (known.has(id) && typeof status === "string" && (MASTERY_STATUSES as readonly string[]).includes(status)) {
+      out[id] = status as MasteryStatus;
+    }
+  }
+  return out;
+}
+
 export interface AlgoFrame {
   step: number;
   title: string;

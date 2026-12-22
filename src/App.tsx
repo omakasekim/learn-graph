@@ -22,6 +22,7 @@ import {
   SKILL_AXES,
   analyzeSkillGap,
   computeBigOAt,
+  sanitizeMastery,
   sanitizeShareState,
   type MasteryStatus,
 } from "./core/learnGraphEngine";
@@ -33,7 +34,8 @@ const STORAGE_KEY = "learn-graph-mastery-v1";
 function loadMastery(): Record<string, MasteryStatus> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as Record<string, MasteryStatus>;
+    const stored = raw ? sanitizeMastery(JSON.parse(raw)) : null;
+    if (stored) return stored;
   } catch {
     /* ignore */
   }

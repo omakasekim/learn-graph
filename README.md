@@ -28,6 +28,8 @@ flowchart LR
 
 ## Quickstart
 
+Requires Node.js 22.12 or newer.
+
 ```bash
 npm install
 npm run dev
@@ -46,6 +48,10 @@ npm test && npm run build
    ```bash
    node plugin/cli.mjs --demo
    ```
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
