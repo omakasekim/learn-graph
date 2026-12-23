@@ -26,9 +26,9 @@ Invoke `learn-graph` whenever the user wants to analyze, debug, simulate, or vis
 ## Operating Workflow
 1. **Local CLI / Companion Execution:**
    ```bash
-   node plugin/cli.mjs --demo --json
+   node plugin/cli.mjs scan . --json
    ```
-   Generate a local skill-gap and prerequisite curriculum report from repository manifests.
+   Reports which topics the manifests of a project cover (package.json, requirements.txt, pyproject.toml, Cargo.toml, go.mod, Dockerfile) and what to learn next. For a list of skills use `node plugin/cli.mjs text "react, postgres" --json`. Scores are keyword coverage, not a measure of ability.
 2. **Interactive Visual Inspection:**
    Direct the user to the zero-backend browser workbench at https://omakasekim.github.io/learn-graph/ (supports URL-hash state sharing, built-in realistic presets, `Cmd/Ctrl + K` command palette, and JSON/Markdown/config exports).
 3. **Structured Output:**

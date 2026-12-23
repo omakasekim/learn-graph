@@ -4,11 +4,7 @@
   "version": "1.1.0",
   "description": "Zoomable developer-roadmap & OSSU curriculum DAG, repo-to-roadmap skill-gap scanner, and step-by-step algorithm/memory visualizer",
   "permissions": [
-    "storage",
-    "activeTab"
-  ],
-  "host_permissions": [
-    "https://github.com/*"
+    "storage"
   ],
   "action": {
     "default_popup": "popup.html",

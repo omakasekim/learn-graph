@@ -26,6 +26,12 @@ flowchart LR
   C & D & E --> F[WorkbenchShell: ⌘K · #state= · SVG/PNG/MD/JSON]
 ```
 
+## How the skill-gap score works
+
+Each topic has a list of keywords. Two recognised keywords cover a topic fully, one covers half, and an axis is the average over its topics in all tracks. Common spellings and packages count too (PostgreSQL and `pg` as postgres, C++ as cpp). The score shows which topics your stack mentions, not how well you know them. Topics you marked as mastered are not recommended again.
+
+Progress is kept in the browser's `localStorage` only and starts empty. The memory addresses in the algorithm lab are illustrations.
+
 ## Quickstart
 
 Requires Node.js 22.12 or newer.
@@ -46,8 +52,10 @@ npm test && npm run build
 1. **Chrome MV3 Extension (`plugin/`)**: Open `chrome://extensions`, enable **Developer Mode**, click **Load unpacked**, and select `./plugin`.
 2. **CLI Companion**:
    ```bash
-   node plugin/cli.mjs --demo
+   node plugin/cli.mjs scan path/to/project --track developer-roadmap
+   node plugin/cli.mjs text "react, postgres, docker" --json
    ```
+   Needs Node 22.18 or newer. `scan` reads the dependency names in `package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml` and `go.mod`, and notes whether there is a `tsconfig.json`, Dockerfile, compose file or GitHub workflow. It writes no files and uses no network. The extension shows how many distinct GitHub repositories a README links to.
 
 ## Changelog
 

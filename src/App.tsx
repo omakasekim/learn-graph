@@ -22,6 +22,7 @@ import {
   SKILL_AXES,
   analyzeSkillGap,
   computeBigOAt,
+  renderDagSvg,
   sanitizeMastery,
   sanitizeShareState,
   type MasteryStatus,
@@ -39,7 +40,7 @@ function loadMastery(): Record<string, MasteryStatus> {
   } catch {
     /* ignore */
   }
-  return { "net-http": "mastered", "ts-runtime": "mastered", "algo-ds": "learning", "cs-intro": "mastered", "byo-shell": "mastered" };
+  return {};
 }
 
 export default function App() {
@@ -69,7 +70,7 @@ export default function App() {
     [track, selectedNodeId]
   );
 
-  const gapReport = useMemo(() => analyzeSkillGap(stackInput, track.id), [stackInput, track.id]);
+  const gapReport = useMemo(() => analyzeSkillGap(stackInput, track.id, mastery), [stackInput, track.id, mastery]);
   const algo = useMemo(() => ALGO_SCENARIOS.find((a) => a.id === algoId) ?? ALGO_SCENARIOS[0], [algoId]);
   const currentFrame = algo.frames[Math.min(frameIdx, algo.frames.length - 1)];
   const bigOStats = useMemo(() => computeBigOAt(bigON), [bigON]);
@@ -131,45 +132,16 @@ export default function App() {
     setFrameIdx((i) => Math.max(0, Math.min(algo.frames.length - 1, i + dir)));
   };
 
-  const renderDagSvgString = () => {
-    const edges = track.nodes
-      .flatMap((n) =>
-        n.prereqs.map((pId) => {
-          const src = track.nodes.find((x) => x.id === pId);
-          if (!src) return "";
-          const x1 = src.x + 150;
-          const y1 = src.y + 34;
-          const x2 = n.x;
-          const y2 = n.y + 34;
-          const cx = (x1 + x2) / 2;
-          return `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="#334155" stroke-width="2" />`;
-        })
-      )
-      .join("");
-    const nodes = track.nodes
-      .map((n) => {
-        const st = mastery[n.id] ?? "todo";
-        const stroke = st === "mastered" ? "#10B981" : st === "learning" ? "#F59E0B" : "#38BDF8";
-        return `<g transform="translate(${n.x},${n.y})">
-          <rect width="150" height="68" rx="10" fill="#0F172A" stroke="${stroke}" stroke-width="2"/>
-          <text x="12" y="26" fill="#F8FAFC" font-family="Inter,sans-serif" font-size="12" font-weight="700">${n.shortLabel}</text>
-          <text x="12" y="46" fill="#94A3B8" font-family="JetBrains Mono,monospace" font-size="10">${n.hours}h · ${st.toUpperCase()}</text>
-        </g>`;
-      })
-      .join("");
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="580" viewBox="0 0 1060 580"><rect width="1060" height="580" fill="#070B14"/>${edges}${nodes}</svg>`;
-  };
-
   const exportBundle: ExportBundle = {
     filenameBase: `learn-graph-${track.id}`,
-    svg: renderDagSvgString,
+    svg: () => renderDagSvg(track, mastery),
     markdown: () =>
       [
         `# learn-graph Curriculum & Skill-Gap Report`,
         ``,
         `- **Active Track:** ${track.name} (\`${track.ecosystem}\`)`,
         `- **Progress:** ${trackStats.masteredCount}/${trackStats.totalCount} mastered (${trackStats.pct}%, ${trackStats.remainingHours}h remaining)`,
-        `- **Readiness Score:** ${gapReport.readinessPct}% (Strongest: ${gapReport.strongestAxis} · Gap: ${gapReport.weakestAxis})`,
+        `- **Keyword Coverage:** ${gapReport.readinessPct}% (Strongest: ${gapReport.strongestAxis ?? "none yet"} · Gap: ${gapReport.weakestAxis})`,
         ``,
         `## Highest-Leverage Next Builds`,
         ...gapReport.recommendedNodes.map(
@@ -463,7 +435,7 @@ export default function App() {
                 <h2 className="flex items-center gap-2 text-sm font-bold text-slate-100">
                   <Compass className="h-4 w-4 text-violet-400" /> Repo & Stack Skill-Gap Input
                 </h2>
-                <span className="font-mono text-xs text-emerald-400">{gapReport.readinessPct}% readiness</span>
+                <span className="font-mono text-xs text-emerald-400">{gapReport.readinessPct}% coverage</span>
               </div>
               <p className="mt-1 text-xs text-slate-400">
                 Paste your GitHub repo languages, `package.json` dependencies, or resume keywords to map coverage against {track.name}.
@@ -498,7 +470,7 @@ export default function App() {
             <div className="rounded-2xl border border-[#1E293B] bg-[#0F172A] p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">6-Axis Competency Radar</h3>
               <div className="mt-2 flex justify-center">
-                <svg width="270" height="270" viewBox="0 0 270 270">
+                <svg width="350" height="270" viewBox="-40 0 350 270">
                   {[0.25, 0.5, 0.75, 1].map((r) => (
                     <circle key={r} cx={radarCenter} cy={radarCenter} r={radarRadius * r} fill="none" stroke="#1E293B" strokeDasharray="3 3" />
                   ))}
@@ -529,7 +501,7 @@ export default function App() {
             <div className="grid grid-cols-3 gap-3">
               <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-3.5">
                 <div className="font-mono text-[10px] uppercase text-slate-400">Strongest Axis</div>
-                <div className="mt-1 text-sm font-bold text-emerald-400">{gapReport.strongestAxis}</div>
+                <div className="mt-1 text-sm font-bold text-emerald-400">{gapReport.strongestAxis ?? "None yet"}</div>
               </div>
               <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-3.5">
                 <div className="font-mono text-[10px] uppercase text-slate-400">Primary Blind Spot</div>
@@ -546,6 +518,7 @@ export default function App() {
                 <Sparkles className="h-4 w-4 text-amber-400" /> Highest-Leverage Next Builds
               </h3>
               <div className="mt-3 space-y-2.5">
+                {gapReport.recommendedNodes.length === 0 && <p className="text-xs text-slate-300">Every topic of this track is marked as mastered.</p>}
                 {gapReport.recommendedNodes.map((rec, idx) => (
                   <div key={rec.node.id} className="rounded-xl border border-[#1E293B] bg-[#070B14] p-3.5">
                     <div className="flex items-center justify-between gap-2">

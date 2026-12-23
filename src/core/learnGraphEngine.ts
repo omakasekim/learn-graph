@@ -466,7 +466,8 @@ export type SkillAxis = (typeof SKILL_AXES)[number];
 export interface SkillGapResult {
   radar: Record<SkillAxis, number>;
   matchedKeywords: string[];
-  strongestAxis: SkillAxis;
+  /** Null when no keyword was recognised. */
+  strongestAxis: SkillAxis | null;
   weakestAxis: SkillAxis;
   readinessPct: number;
   recommendedNodes: Array<{
@@ -494,15 +495,43 @@ export const DEVELOPER_PRESETS: Array<{ id: string; label: string; stackText: st
   },
 ];
 
-export function analyzeSkillGap(inputText: string, trackId: string): SkillGapResult {
+/** Other spellings and well-known packages, by the keyword they stand for. */
+const ALIASES = new Map(
+  Object.entries({
+    node: "node.js nodejs",
+    react: "react.js reactjs",
+    nextjs: "next.js",
+    javascript: "js",
+    typescript: "ts",
+    cpp: "c++",
+    go: "golang",
+    postgres: "postgresql pg psycopg psycopg2 psycopg2-binary asyncpg pgx tokio-postgres",
+    sqlite: "sqlite3 better-sqlite3 rusqlite",
+    redis: "ioredis go-redis",
+    mongodb: "mongo mongoose pymongo",
+    kafka: "kafkajs kafka-go kafka-python confluent-kafka rdkafka node-rdkafka",
+    nats: "nats.go async-nats nats-py",
+    grpc: "grpcio @grpc grpc-js tonic google.golang.org",
+    pytorch: "torch",
+    llm: "openai anthropic langchain transformers",
+    wasm: "webassembly wasm-bindgen",
+    kubernetes: "k8s.io",
+    "github actions": "github-actions",
+  }).flatMap(([keyword, names]) => names.split(" ").map((name) => [name, keyword] as const))
+);
+
+export function analyzeSkillGap(inputText: string, trackId: string, mastery: Record<string, MasteryStatus> = {}): SkillGapResult {
   const track = CURRICULUM_TRACKS.find((t) => t.id === trackId) ?? CURRICULUM_TRACKS[0];
   // Whole-term matching: "c" must not match every word containing the letter c,
   // nor "go" match "algorithms". Multi-word keywords match consecutive tokens.
   const tokenList = inputText
     .toLowerCase()
+    // "next" is an ordinary word, except as a package in a package.json.
+    .replace(/"next"(?=\s{0,9}:)/g, "nextjs")
     .split(/[^a-z0-9+#.-]+/)
     .map((t) => t.replace(/^[.-]+|[.-]+$/g, ""))
-    .filter((t) => t.length > 0);
+    .filter((t) => t.length > 0)
+    .map((t) => ALIASES.get(t) ?? t);
   const tokenText = ` ${tokenList.join(" ")} `;
   const hasKeyword = (kw: string) => tokenText.includes(` ${kw} `);
 
@@ -542,19 +571,20 @@ export function analyzeSkillGap(inputText: string, trackId: string): SkillGapRes
   const radar = {} as Record<SkillAxis, number>;
   let sum = 0;
   for (const axis of SKILL_AXES) {
-    const raw = axisTotal[axis] > 0 ? Math.round((axisHits[axis] / axisTotal[axis]) * 100) : 15;
-    radar[axis] = Math.max(12, Math.min(98, raw));
+    const raw = axisTotal[axis] > 0 ? Math.round((axisHits[axis] / axisTotal[axis]) * 100) : 0;
+    radar[axis] = raw;
     sum += radar[axis];
   }
 
   const sortedAxes = [...SKILL_AXES].sort((a, b) => radar[b] - radar[a]);
-  const strongestAxis = sortedAxes[0];
+  const strongestAxis = matchedSet.size > 0 ? sortedAxes[0] : null;
   const weakestAxis = sortedAxes[sortedAxes.length - 1];
 
   const downstreamCount = (nodeId: string): number =>
     track.nodes.filter((n) => n.prereqs.includes(nodeId)).length;
 
   const recommendedNodes = track.nodes
+    .filter((node) => mastery[node.id] !== "mastered")
     .map((node) => {
       const axis = node.category as SkillAxis;
       const axisScore = radar[axis] ?? 50;
@@ -685,7 +715,7 @@ export function buildQuickSortFrames(input: number[] = [38, 17, 64, 12, 49, 25, 
     });
   };
 
-  pushFrame("Initialize In-Place Array Buffer", "Allocate contiguous Int32 array on heap; no auxiliary merge buffer required (O(log n) stack frames).", {}, [
+  pushFrame("Initialize In-Place Array Buffer", "Allocate contiguous Int32 array on heap; no auxiliary merge buffer required (O(log n) stack frames on average, O(n) at worst).", {}, [
     `heap[0x1000] = Int32Array(${arr.length}) [${arr.join(", ")}]`,
   ]);
 
@@ -709,7 +739,7 @@ export function buildQuickSortFrames(input: number[] = [38, 17, 64, 12, 49, 25, 
       pushFrame(
         `Compare arr[${j}] (${arr[j]}) <= ${pivot}`,
         arr[j] <= pivot
-          ? `${arr[j]} <= ${pivot}: advance partition index i → ${i + 1} and swap.`
+          ? `${arr[j]} <= ${pivot}: advance partition index i → ${i + 1}${i + 1 === j ? "; the element is already in place" : " and swap"}.`
           : `${arr[j]} > ${pivot}: keep in right partition.`,
         { [hi]: "pivot", [j]: "compare" },
         [`i=${i}, j=${j}`, `comparisons=${comparisons}, swaps=${swaps}`]
@@ -791,6 +821,19 @@ export function buildBinarySearchFrames(input: number[] = [7, 14, 23, 31, 42, 58
     if (val < target) lo = mid + 1;
     else hi = mid - 1;
   }
+  if (lo > hi) {
+    frames.push({
+      step: frames.length,
+      title: `Target ${target} Not Found`,
+      explanation: `The window is empty (lo=${lo} > hi=${hi}) after ${comparisons} probes, so ${target} is not in the array.`,
+      array: [...input],
+      highlights: {},
+      callStack: [],
+      heapNotes: [],
+      comparisons,
+      swaps: 0,
+    });
+  }
   return frames;
 }
 
@@ -867,7 +910,7 @@ export const ALGO_SCENARIOS: AlgoScenario[] = [
   {
     id: "quicksort",
     name: "QuickSort (Lomuto Partition)",
-    complexity: { time: "O(n log n)", worst: "O(n²)", space: "O(log n) stack" },
+    complexity: { time: "O(n log n)", worst: "O(n²)", space: "O(log n) stack, worst O(n)" },
     summary: "Cache-friendly divide-and-conquer sort showing live call-stack frames and in-place pointer swaps.",
     frames: buildQuickSortFrames(),
   },
@@ -908,4 +951,34 @@ export function computeBigOAt(n: number): BigOCurvePoint {
     oN2: safeN * safeN,
     o2N: safeN <= 24 ? Math.pow(2, safeN) : Number.POSITIVE_INFINITY,
   };
+}
+
+/** The curriculum graph as a standalone SVG file. */
+export function renderDagSvg(track: CurriculumTrack, mastery: Record<string, MasteryStatus>): string {
+  const edges = track.nodes
+    .flatMap((n) =>
+      n.prereqs.map((pId) => {
+        const src = track.nodes.find((x) => x.id === pId);
+        if (!src) return "";
+        const x1 = src.x + 150;
+        const y1 = src.y + 34;
+        const x2 = n.x;
+        const y2 = n.y + 34;
+        const cx = (x1 + x2) / 2;
+        return `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="#334155" stroke-width="2" />`;
+      })
+    )
+    .join("");
+  const nodes = track.nodes
+    .map((n) => {
+      const st = mastery[n.id] ?? "todo";
+      const stroke = st === "mastered" ? "#10B981" : st === "learning" ? "#F59E0B" : "#38BDF8";
+      return `<g transform="translate(${n.x},${n.y})">
+        <rect width="150" height="68" rx="10" fill="#0F172A" stroke="${stroke}" stroke-width="2"/>
+        <text x="12" y="26" fill="#F8FAFC" font-family="Inter,sans-serif" font-size="12" font-weight="700">${n.shortLabel.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>
+        <text x="12" y="46" fill="#94A3B8" font-family="JetBrains Mono,monospace" font-size="10">${n.hours}h · ${st.toUpperCase()}</text>
+      </g>`;
+    })
+    .join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="580" viewBox="0 0 1060 580"><rect width="1060" height="580" fill="#070B14"/>${edges}${nodes}</svg>`;
 }
