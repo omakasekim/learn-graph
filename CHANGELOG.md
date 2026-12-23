@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-24
 
 ### Added
 - The command line tool now does what it said: `scan` reads a project's manifests and reports covered topics and what to learn next, `text` does the same for a list of skills. Before, it only printed the git branch and a link.
