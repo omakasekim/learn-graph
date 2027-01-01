@@ -30,7 +30,7 @@ flowchart LR
 
 Each topic has a list of keywords. Two recognised keywords cover a topic fully, one covers half, and an axis is the average over its topics in all tracks. Common spellings and packages count too (PostgreSQL and `pg` as postgres, C++ as cpp). The score shows which topics your stack mentions, not how well you know them. Topics you marked as mastered are not recommended again.
 
-Progress is kept in the browser's `localStorage` only and starts empty. The memory addresses in the algorithm lab are illustrations.
+Progress is kept in the browser's `localStorage` only and starts empty. Two open tabs share it. A share link carries the track, the chosen algorithm and the pasted stack (up to 4,000 characters), but not your progress. The memory addresses in the algorithm lab are illustrations.
 
 ## Quickstart
 
@@ -55,7 +55,7 @@ npm test && npm run build
    node plugin/cli.mjs scan path/to/project --track developer-roadmap
    node plugin/cli.mjs text "react, postgres, docker" --json
    ```
-   Needs Node 22.18 or newer. `scan` reads the dependency names in `package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml` and `go.mod`, and notes whether there is a `tsconfig.json`, Dockerfile, compose file or GitHub workflow. It writes no files and uses no network. The extension shows how many distinct GitHub repositories a README links to.
+   Needs Node 22.18 or newer. `scan` reads the dependency names in `package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml` and `go.mod`, and notes whether there is a `tsconfig.json`, Dockerfile, compose file or GitHub workflow. It writes no files and uses no network. The extension shows how many distinct GitHub repositories a README links to; its switch applies to every open tab.
 
 ## Changelog
 

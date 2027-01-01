@@ -20,7 +20,9 @@ class UsageError extends Error {}
 /** Names from a manifest must not be able to control the terminal. */
 const plain = (text) => String(text).replace(/[\p{Cc}\p{Cf}]/gu, "?");
 
-const requirementName = (line) => /^\s*([A-Za-z0-9][\w.-]*)/.exec(line)?.[1] ?? "";
+/** The package a requirement names; a bare address such as git+https://… names one only after "#egg=". */
+const requirementName = (line) =>
+  (/^\s*(?:-e\s+|--editable[\s=]+)?[A-Za-z][\w+.-]*:\/\//.test(line) ? /[#&]egg=([A-Za-z0-9][\w.-]*)/ : /^\s*([A-Za-z0-9][\w.-]*)/).exec(line)?.[1] ?? "";
 const withoutComment = (line) => line.replace(/(^|\s)#.*$/, "");
 
 /** Dependency names in a TOML manifest: keys of dependency tables, and strings in dependency arrays. */

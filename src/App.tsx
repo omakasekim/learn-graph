@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -19,6 +19,7 @@ import {
   ALGO_SCENARIOS,
   CURRICULUM_TRACKS,
   DEVELOPER_PRESETS,
+  MAX_SHARED_STACK,
   SKILL_AXES,
   analyzeSkillGap,
   computeBigOAt,
@@ -27,20 +28,20 @@ import {
   sanitizeShareState,
   type MasteryStatus,
 } from "./core/learnGraphEngine";
+import { CANVAS, unitsPerPixel, zoomBy, type Pan } from "./core/canvasView";
 
 type ModeId = "dag" | "gap" | "algo";
 
 const STORAGE_KEY = "learn-graph-mastery-v1";
 
-function loadMastery(): Record<string, MasteryStatus> {
+/** The stored progress; null when nothing usable is stored or the browser keeps no storage. */
+function loadMastery(): Record<string, MasteryStatus> | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    const stored = raw ? sanitizeMastery(JSON.parse(raw)) : null;
-    if (stored) return stored;
+    return raw ? sanitizeMastery(JSON.parse(raw)) : null;
   } catch {
-    /* ignore */
+    return null;
   }
-  return {};
 }
 
 export default function App() {
@@ -48,15 +49,16 @@ export default function App() {
 
   const [mode, setMode] = useState<ModeId>(initial?.mode ?? "dag");
   const [trackId, setTrackId] = useState<string>(initial?.trackId ?? CURRICULUM_TRACKS[0].id);
-  const [mastery, setMastery] = useState<Record<string, MasteryStatus>>(loadMastery);
+  const [mastery, setMastery] = useState<Record<string, MasteryStatus>>(() => loadMastery() ?? {});
   const [selectedNodeId, setSelectedNodeId] = useState<string>("sql-storage");
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [dragState, setDragState] = useState<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const [view, setView] = useState<{ zoom: number; pan: Pan }>({ zoom: 1, pan: { x: 0, y: 0 } });
+  const { zoom, pan } = view;
+  const canvasRef = useRef<SVGSVGElement>(null);
+  const [dragState, setDragState] = useState<{ startX: number; startY: number; origX: number; origY: number; units: number } | null>(null);
 
   // Mode 2: Skill-Gap Scanner
-  const [stackInput, setStackInput] = useState(DEVELOPER_PRESETS[0].stackText);
+  const [stackInput, setStackInput] = useState(initial?.stack ?? DEVELOPER_PRESETS[0].stackText);
 
   // Mode 3: Algorithm & Big-O Lab
   const [algoId, setAlgoId] = useState<string>(initial?.algoId ?? ALGO_SCENARIOS[0].id);
@@ -75,13 +77,14 @@ export default function App() {
   const currentFrame = algo.frames[Math.min(frameIdx, algo.frames.length - 1)];
   const bigOStats = useMemo(() => computeBigOAt(bigON), [bigON]);
 
+  // Another tab can change the progress too.
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(mastery));
-    } catch {
-      /* ignore */
-    }
-  }, [mastery]);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) setMastery(loadMastery() ?? {});
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     setFrameIdx(0);
@@ -103,11 +106,16 @@ export default function App() {
   }, [playing, mode, algo.frames.length]);
 
   const cycleMastery = (nodeId: string) => {
-    setMastery((prev) => {
-      const cur = prev[nodeId] ?? "todo";
-      const next: MasteryStatus = cur === "todo" ? "learning" : cur === "learning" ? "mastered" : "todo";
-      return { ...prev, [nodeId]: next };
-    });
+    const cur = mastery[nodeId] ?? "todo";
+    const status: MasteryStatus = cur === "todo" ? "learning" : cur === "learning" ? "mastered" : "todo";
+    // Start from what is stored now, so that progress made in another tab is not lost.
+    const next = { ...(loadMastery() ?? mastery), [nodeId]: status };
+    setMastery(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Without storage the progress lasts for this visit.
+    }
   };
 
   const trackStats = useMemo(() => {
@@ -122,9 +130,11 @@ export default function App() {
     };
   }, [track, mastery]);
 
-  const resetView = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+  const resetView = () => setView({ zoom: 1, pan: { x: 0, y: 0 } });
+
+  const togglePlay = () => {
+    if (!playing && frameIdx >= algo.frames.length - 1) setFrameIdx(0); // play a finished replay again
+    setPlaying(!playing);
   };
 
   const stepAlgo = (dir: -1 | 1) => {
@@ -222,9 +232,9 @@ export default function App() {
       onModeChange={(id) => setMode(id as ModeId)}
       actions={paletteActions}
       exportBundle={exportBundle}
-      getShareState={() => ({ mode, trackId, algoId, nVal: bigON })}
+      getShareState={() => ({ mode, trackId, algoId, nVal: bigON, ...(stackInput.length <= MAX_SHARED_STACK && { stack: stackInput }) })}
       onResetView={resetView}
-      onTogglePlay={() => mode === "algo" && setPlaying((p) => !p)}
+      onTogglePlay={() => mode === "algo" && togglePlay()}
       onStep={stepAlgo}
       headerExtra={
         <div className="hidden items-center gap-2 rounded-lg border border-[#1E293B] bg-[#070B14] px-2.5 py-1 font-mono text-[11px] lg:flex">
@@ -235,8 +245,8 @@ export default function App() {
       }
     >
       {mode === "dag" && (
-        <div className="flex flex-1 overflow-hidden">
-          <div className="flex flex-1 flex-col overflow-hidden">
+        <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+          <div className="flex shrink-0 flex-col lg:min-w-0 lg:flex-1 lg:shrink lg:overflow-hidden">
             {/* Track selector bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] bg-[#0B1120] px-4 py-2">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -259,31 +269,37 @@ export default function App() {
                 ))}
               </div>
               <div className="flex items-center gap-1.5 font-mono text-xs">
-                <button type="button" onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.1).toFixed(2))))} className="rounded border border-[#1E293B] bg-[#070B14] p-1 text-slate-300 hover:border-slate-500"><ZoomOut className="h-3.5 w-3.5" /></button>
+                <button type="button" aria-label="Zoom out" onClick={() => setView((v) => zoomBy(v, -0.1))} className="rounded border border-[#1E293B] bg-[#070B14] p-1 text-slate-300 hover:border-slate-500"><ZoomOut className="h-3.5 w-3.5" /></button>
                 <span className="w-11 text-center text-[11px] text-slate-400">{Math.round(zoom * 100)}%</span>
-                <button type="button" onClick={() => setZoom((z) => Math.min(1.45, Number((z + 0.1).toFixed(2))))} className="rounded border border-[#1E293B] bg-[#070B14] p-1 text-slate-300 hover:border-slate-500"><ZoomIn className="h-3.5 w-3.5" /></button>
+                <button type="button" aria-label="Zoom in" onClick={() => setView((v) => zoomBy(v, 0.1))} className="rounded border border-[#1E293B] bg-[#070B14] p-1 text-slate-300 hover:border-slate-500"><ZoomIn className="h-3.5 w-3.5" /></button>
                 <button type="button" onClick={resetView} className="rounded border border-[#1E293B] bg-[#070B14] p-1 text-slate-300 hover:border-slate-500" title="Reset View (R)"><RotateCcw className="h-3.5 w-3.5" /></button>
               </div>
             </div>
 
-            {/* Interactive SVG DAG Canvas */}
-            <div
-              className="relative flex-1 cursor-grab overflow-hidden bg-[#070B14] active:cursor-grabbing"
-              onMouseDown={(e) => setDragState({ startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y })}
-              onMouseMove={(e) => {
-                if (!dragState) return;
-                setPan({ x: dragState.origX + (e.clientX - dragState.startX), y: dragState.origY + (e.clientY - dragState.startY) });
-              }}
-              onMouseUp={() => setDragState(null)}
-              onMouseLeave={() => setDragState(null)}
-            >
-              <svg className="h-full w-full" viewBox="0 0 1050 580">
+            {/* Interactive SVG DAG Canvas; on a phone it keeps a readable size and scrolls under the finger */}
+            <div className="relative h-[55dvh] bg-[#070B14] lg:h-auto lg:min-h-0 lg:flex-1">
+              <div
+                className="h-full cursor-grab overflow-auto active:cursor-grabbing lg:overflow-hidden"
+                onMouseDown={(e) => {
+                  const units = unitsPerPixel(canvasRef.current?.getBoundingClientRect() ?? CANVAS);
+                  setDragState({ startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y, units });
+                }}
+                onMouseMove={(e) => {
+                  if (!dragState) return;
+                  const x = dragState.origX + (e.clientX - dragState.startX) * dragState.units;
+                  const y = dragState.origY + (e.clientY - dragState.startY) * dragState.units;
+                  setView((v) => ({ ...v, pan: { x, y } }));
+                }}
+                onMouseUp={() => setDragState(null)}
+                onMouseLeave={() => setDragState(null)}
+              >
+              <svg ref={canvasRef} className="h-full w-full min-w-[900px] lg:min-w-0" viewBox={`0 0 ${CANVAS.width} ${CANVAS.height}`}>
                 <defs>
                   <pattern id="lg-grid" width="32" height="32" patternUnits="userSpaceOnUse">
                     <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" strokeOpacity="0.35" strokeWidth="1" />
                   </pattern>
                 </defs>
-                <rect width="1050" height="580" fill="url(#lg-grid)" />
+                <rect width={CANVAS.width} height={CANVAS.height} fill="url(#lg-grid)" />
                 <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
                   {track.nodes.map((node) =>
                     node.prereqs.map((pId) => {
@@ -320,6 +336,15 @@ export default function App() {
                         key={node.id}
                         transform={`translate(${node.x}, ${node.y})`}
                         className="cursor-pointer"
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${node.label}, ${st === "todo" ? (unlocked ? "unlocked" : "prerequisites open") : st}`}
+                        aria-pressed={isSelected}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter" && e.key !== " ") return;
+                          e.preventDefault();
+                          setSelectedNodeId(node.id);
+                        }}
                         onMouseEnter={() => setHoveredNodeId(node.id)}
                         onMouseLeave={() => setHoveredNodeId(null)}
                         onClick={(e) => {
@@ -354,7 +379,8 @@ export default function App() {
                   })}
                 </g>
               </svg>
-              <div className="pointer-events-none absolute bottom-3 left-4 flex items-center gap-3 rounded-lg border border-[#1E293B] bg-[#0F172A]/90 px-3 py-1.5 font-mono text-[10px] text-slate-300 backdrop-blur">
+              </div>
+              <div className="pointer-events-none absolute bottom-3 left-4 right-4 flex flex-wrap items-center gap-x-3 lg:right-auto rounded-lg border border-[#1E293B] bg-[#0F172A]/90 px-3 py-1.5 font-mono text-[10px] text-slate-300 backdrop-blur">
                 <span className="text-emerald-400">● Mastered</span>
                 <span className="text-amber-400">● In Progress</span>
                 <span className="text-sky-400">● Ready / Unlocked</span>
@@ -364,7 +390,7 @@ export default function App() {
           </div>
 
           {/* Right Node Inspector Drawer */}
-          <aside className="w-80 shrink-0 overflow-y-auto border-l border-[#1E293B] bg-[#0F172A] p-4">
+          <aside className="w-full shrink-0 border-t border-[#1E293B] bg-[#0F172A] p-4 lg:w-80 lg:overflow-y-auto lg:border-l lg:border-t-0">
             <div className="flex items-center justify-between">
               <span className="rounded bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-violet-300">
                 {selectedNode.category}
@@ -453,6 +479,7 @@ export default function App() {
                 ))}
               </div>
               <textarea
+                aria-label="Stack"
                 value={stackInput}
                 onChange={(e) => setStackInput(e.target.value)}
                 rows={4}
@@ -575,16 +602,16 @@ export default function App() {
                   ))}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={() => stepAlgo(-1)} className="rounded-lg border border-[#1E293B] bg-[#070B14] p-1.5 text-slate-300 hover:border-cyan-400"><SkipBack className="h-3.5 w-3.5" /></button>
+                  <button type="button" aria-label="Step back" onClick={() => stepAlgo(-1)} className="rounded-lg border border-[#1E293B] bg-[#070B14] p-1.5 text-slate-300 hover:border-cyan-400"><SkipBack className="h-3.5 w-3.5" /></button>
                   <button
                     type="button"
-                    onClick={() => setPlaying((p) => !p)}
+                    onClick={togglePlay}
                     className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/50 bg-cyan-500/20 px-3 py-1 text-xs font-semibold text-cyan-200"
                   >
                     {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                     {playing ? "Pause" : "Play"}
                   </button>
-                  <button type="button" onClick={() => stepAlgo(1)} className="rounded-lg border border-[#1E293B] bg-[#070B14] p-1.5 text-slate-300 hover:border-cyan-400"><SkipForward className="h-3.5 w-3.5" /></button>
+                  <button type="button" aria-label="Step forward" onClick={() => stepAlgo(1)} className="rounded-lg border border-[#1E293B] bg-[#070B14] p-1.5 text-slate-300 hover:border-cyan-400"><SkipForward className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
 

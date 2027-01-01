@@ -150,7 +150,7 @@ export const CURRICULUM_TRACKS: CurriculumTrack[] = [
         prereqs: ["os-proc", "net-http"],
         summary: "cgroups v2, overlayfs layers, multi-stage distroless builds, health probes, and pod scheduling.",
         deliverable: "Build a <25MB distroless container with rootless securityContext",
-        keywords: ["docker", "kubernetes", "k8s", "devops", "terraform", "ci", "github actions"],
+        keywords: ["docker", "kubernetes", "devops", "terraform", "ci", "github actions"],
         resources: [
           { title: "DevOps & Docker Roadmap", source: "developer-roadmap" },
         ],
@@ -213,7 +213,7 @@ export const CURRICULUM_TRACKS: CurriculumTrack[] = [
     id: "ossu-cs",
     name: "OSSU Computer Science Core",
     ecosystem: "ossu/computer-science",
-    description: "Accredited-equivalent open-source CS degree graph from discrete math and architecture to compilers and operating systems.",
+    description: "Open-source computer science curriculum (not an accredited degree) from discrete math and architecture to compilers and operating systems.",
     nodes: [
       {
         id: "cs-intro",
@@ -505,17 +505,19 @@ const ALIASES = new Map(
     typescript: "ts",
     cpp: "c++",
     go: "golang",
+    sql: "mysql mysql2 mariadb",
     postgres: "postgresql pg psycopg psycopg2 psycopg2-binary asyncpg pgx tokio-postgres",
     sqlite: "sqlite3 better-sqlite3 rusqlite",
     redis: "ioredis go-redis",
     mongodb: "mongo mongoose pymongo",
     kafka: "kafkajs kafka-go kafka-python confluent-kafka rdkafka node-rdkafka",
     nats: "nats.go async-nats nats-py",
-    grpc: "grpcio @grpc grpc-js tonic google.golang.org",
+    grpc: "grpcio grpc-js tonic",
     pytorch: "torch",
     llm: "openai anthropic langchain transformers",
     wasm: "webassembly wasm-bindgen",
-    kubernetes: "k8s.io",
+    docker: "docker-compose",
+    kubernetes: "k8s k8s.io",
     "github actions": "github-actions",
   }).flatMap(([keyword, names]) => names.split(" ").map((name) => [name, keyword] as const))
 );
@@ -620,9 +622,13 @@ export interface ShareState {
   trackId: string;
   algoId: string;
   nVal: number;
+  stack: string;
 }
 
 const WORKBENCH_MODES: readonly WorkbenchMode[] = ["dag", "gap", "algo"];
+
+/** Longest stack text that a share link carries; a longer one is left out of the link. */
+export const MAX_SHARED_STACK = 4000;
 
 /** Range of the Big-O "n" slider; shared links are clamped to it. */
 export const BIG_O_N_RANGE = { min: 2, max: 24 } as const;
@@ -641,6 +647,7 @@ export function sanitizeShareState(raw: unknown): Partial<ShareState> {
   }
   if (typeof r.trackId === "string" && CURRICULUM_TRACKS.some((t) => t.id === r.trackId)) out.trackId = r.trackId;
   if (typeof r.algoId === "string" && ALGO_SCENARIOS.some((a) => a.id === r.algoId)) out.algoId = r.algoId;
+  if (typeof r.stack === "string" && r.stack.length <= MAX_SHARED_STACK) out.stack = r.stack;
   if (typeof r.nVal === "number" && Number.isFinite(r.nVal)) {
     out.nVal = Math.min(BIG_O_N_RANGE.max, Math.max(BIG_O_N_RANGE.min, Math.round(r.nVal)));
   }
@@ -846,9 +853,9 @@ export function buildHeapifyFrames(input: number[] = [22, 48, 15, 73, 31, 60, 19
   frames.push({
     step: 0,
     title: "Bottom-Up Floyd Max-Heapify",
-    explanation: "Start sifting down from last internal node floor(n/2)-1 = 2; total work is linear O(n).",
+    explanation: `Start sifting down from last internal node floor(n/2)-1 = ${Math.floor(arr.length / 2) - 1}; total work is linear O(n).`,
     array: [...arr],
-    highlights: { 2: "active" },
+    highlights: arr.length > 1 ? { [Math.floor(arr.length / 2) - 1]: "active" } : {},
     callStack: [{ fn: "buildMaxHeap", range: `[0..${arr.length - 1}]`, locals: `n=${arr.length}` }],
     heapNotes: [`parent(i)=floor((i-1)/2), left=2i+1, right=2i+2`],
     comparisons,
