@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.1 - 2027-01-02
+
+### Fixed
+- On a phone the curriculum graph was squeezed into a strip beside the topic panel. The panel now stands below the graph, and the graph keeps a readable size and scrolls.
+- Dragging moved the graph more slowly than the pointer on canvases smaller than the drawing, and zooming ran away from the middle of the canvas.
+- Topics could not be reached with the keyboard.
+- Progress marked in one tab was overwritten by another open tab.
+- The command palette could not run a command with the keyboard. Arrow keys and Enter now work. Shortcuts no longer change the page behind an open dialog, and they keep working after a slider or checkbox was used.
+- A share link opened in a tab that already shows the page did nothing, and the pasted stack was missing from the link.
+- Play did nothing once a replay had ended. Heapify always named node 2 as its start, whatever the length of the list.
+- Skill gap: `k8s` and `kubernetes` counted as two skills; MySQL, MariaDB and Docker Compose were not recognised; any Google Go module counted as gRPC. A requirement such as `git+https://…` counted as knowing git.
+- The OSSU track was called "accredited-equivalent". OSSU is not accredited.
+- Extension: uploaded pictures and other pages of GitHub were counted as repositories, the switch reached only the tab in front, and the version number had stayed at 1.1.0.
+
+### Changed
+- PNG exports have twice the resolution.
+
 ## 1.2.0 - 2026-12-24
 
 ### Added
